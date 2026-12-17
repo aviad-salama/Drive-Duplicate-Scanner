@@ -1,0 +1,2207 @@
+This file is a merged representation of the entire codebase, combined into a single document by Repomix.
+
+<file_summary>
+This section contains a summary of this file.
+
+<purpose>
+This file contains a packed representation of the entire repository's contents.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+</purpose>
+
+<file_format>
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  - File path as an attribute
+  - Full contents of the file
+</file_format>
+
+<usage_guidelines>
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+</usage_guidelines>
+
+<notes>
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+</notes>
+
+</file_summary>
+
+<directory_structure>
+prisma/
+  migrations/
+    20261003140726_init/
+      migration.sql
+    migration_lock.toml
+  schema.prisma
+src/
+  config/
+    env.ts
+    prisma.ts
+  controllers/
+    auth.controller.ts
+    cloud.controller.ts
+    file.controller.ts
+    scan.controller.ts
+  middleware/
+    auth.middleware.ts
+    cloud.middleware.ts
+    error.middleware.ts
+  providers/
+    google-drive/
+      googleDrive.provider.ts
+    onedrive/
+      oneDrive.provider.ts
+    registry.ts
+    types.ts
+  routes/
+    accounts/
+      accounts.routes.ts
+      index.ts
+    auth/
+      auth.routes.ts
+      index.ts
+    cloud/
+      cloud.routes.ts
+      index.ts
+    index.ts
+  services/
+    auth.service.ts
+    cloudAccount.service.ts
+    duplicate.service.ts
+    fingerprint.service.ts
+    scan.service.ts
+    scanControl.service.ts
+    user.service.ts
+  types/
+    express.d.ts
+    scan.ts
+  utils/
+    crypto.ts
+    disjointSet.ts
+    errors.ts
+    fileFilter.ts
+    retry.ts
+  app.ts
+  server.ts
+.env.example
+package.json
+prisma.config.ts
+tokens.json
+tsconfig.json
+</directory_structure>
+
+<files>
+This section contains the contents of the repository's files.
+
+<file path="prisma/migrations/20261003140726_init/migration.sql">
+-- CreateEnum
+CREATE TYPE "ScanStatus" AS ENUM ('RUNNING', 'COMPLETED', 'FAILED');
+
+-- CreateTable
+CREATE TABLE "User" (
+    "id" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "passwordHash" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "User_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "CloudAccount" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "providerAccountId" TEXT NOT NULL,
+    "accountEmail" TEXT NOT NULL,
+    "refreshTokenEnc" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "CloudAccount_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
+CREATE TABLE "Scan" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "cloudAccountId" TEXT NOT NULL,
+    "status" "ScanStatus" NOT NULL DEFAULT 'RUNNING',
+    "totalScanned" INTEGER NOT NULL DEFAULT 0,
+    "duplicateGroups" INTEGER NOT NULL DEFAULT 0,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "finishedAt" TIMESTAMP(3),
+
+    CONSTRAINT "Scan_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateIndex
+CREATE UNIQUE INDEX "User_email_key" ON "User"("email");
+
+-- CreateIndex
+CREATE INDEX "CloudAccount_userId_idx" ON "CloudAccount"("userId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "CloudAccount_userId_provider_providerAccountId_key" ON "CloudAccount"("userId", "provider", "providerAccountId");
+
+-- CreateIndex
+CREATE INDEX "Scan_userId_idx" ON "Scan"("userId");
+
+-- AddForeignKey
+ALTER TABLE "CloudAccount" ADD CONSTRAINT "CloudAccount_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Scan" ADD CONSTRAINT "Scan_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "Scan" ADD CONSTRAINT "Scan_cloudAccountId_fkey" FOREIGN KEY ("cloudAccountId") REFERENCES "CloudAccount"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+</file>
+
+<file path="prisma/migrations/migration_lock.toml">
+# Please do not edit this file manually
+# It should be added in your version-control system (e.g., Git)
+provider = "postgresql"
+</file>
+
+<file path="prisma/schema.prisma">
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ScanStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  name          String
+  passwordHash  String
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  cloudAccounts CloudAccount[]
+  scans         Scan[]
+}
+
+// A connected cloud account. The provider is a string ("google-drive", "dropbox" in the future, etc.).
+model CloudAccount {
+  id                String   @id @default(uuid())
+  userId            String
+  provider          String
+  providerAccountId String
+  accountEmail      String
+  refreshTokenEnc   String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scans             Scan[]
+
+  @@unique([userId, provider, providerAccountId])
+  @@index([userId])
+}
+
+model Scan {
+  id              String       @id @default(uuid())
+  userId          String
+  cloudAccountId  String
+  status          ScanStatus   @default(RUNNING)
+  totalScanned    Int          @default(0)
+  duplicateGroups Int          @default(0)
+  startedAt       DateTime     @default(now())
+  finishedAt      DateTime?
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cloudAccount    CloudAccount @relation(fields: [cloudAccountId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+</file>
+
+<file path="src/config/env.ts">
+import 'dotenv/config';
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing environment variable: ${name}`);
+  return value;
+}
+
+export const env = {
+  PORT: Number(process.env['PORT'] ?? 3000),
+  NODE_ENV: process.env['NODE_ENV'] ?? 'development',
+  CLIENT_URL: process.env['CLIENT_URL'] ?? 'http://localhost:5173',
+  DATABASE_URL: required('DATABASE_URL'),
+  JWT_SECRET: required('JWT_SECRET'),
+  TOKEN_ENC_KEY: required('TOKEN_ENC_KEY'),
+  GOOGLE_CLIENT_ID: required('GOOGLE_CLIENT_ID'),
+  GOOGLE_CLIENT_SECRET: required('GOOGLE_CLIENT_SECRET'),
+  GOOGLE_REDIRECT_URI: required('GOOGLE_REDIRECT_URI'),
+  ONEDRIVE_CLIENT_ID: required('ONEDRIVE_CLIENT_ID'),
+  ONEDRIVE_CLIENT_SECRET: required('ONEDRIVE_CLIENT_SECRET'),
+  ONEDRIVE_REDIRECT_URI: required('ONEDRIVE_REDIRECT_URI'),
+};
+
+export const isProd = env.NODE_ENV === 'production';
+</file>
+
+<file path="src/config/prisma.ts">
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '../../generated/prisma/client.js';
+import { env } from './env.js';
+
+const adapter = new PrismaPg({ connectionString: env.DATABASE_URL });
+
+export const prisma = new PrismaClient({ adapter });
+</file>
+
+<file path="src/controllers/auth.controller.ts">
+import type { CookieOptions, Request, Response } from 'express';
+import { z } from 'zod';
+import { isProd } from '../config/env.js';
+import { loginUser, registerUser, signSession } from '../services/auth.service.js';
+import { findUserById } from '../services/user.service.js';
+import { AppError } from '../utils/errors.js';
+
+const cookieBase: CookieOptions = {
+  httpOnly: true,
+  secure: isProd,
+  sameSite: isProd ? 'none' : 'lax',
+};
+
+const registerSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required.'),
+  email: z.string().trim().toLowerCase().email('Invalid email.'),
+  password: z.string().min(8, 'Password must be at least 8 characters.'),
+});
+
+const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Invalid email.'),
+  password: z.string().min(1, 'Password is required.'),
+});
+
+function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    throw new AppError(400, result.error.issues[0]?.message ?? 'Invalid input.');
+  }
+  return result.data;
+}
+
+const setSession = (res: Response, token: string) =>
+  res.cookie('session', token, { ...cookieBase, maxAge: 7 * 24 * 60 * 60 * 1000 });
+
+export async function registerHandler(req: Request, res: Response) {
+  const { name, email, password } = parse(registerSchema, req.body);
+  const user = await registerUser(name, email, password);
+  setSession(res, signSession(user));
+  res.status(201).json({ user });
+}
+
+export async function loginHandler(req: Request, res: Response) {
+  const { email, password } = parse(loginSchema, req.body);
+  const user = await loginUser(email, password);
+  setSession(res, signSession(user));
+  res.json({ user });
+}
+
+export function logoutHandler(_req: Request, res: Response) {
+  res.clearCookie('session', cookieBase);
+  res.json({ success: true });
+}
+
+export async function meHandler(req: Request, res: Response) {
+  const user = await findUserById(req.user!.id);
+  if (!user) {
+    throw new AppError(401, 'User no longer exists.');
+  }
+  res.json({ user: { id: user.id, email: user.email, name: user.name } });
+}
+</file>
+
+<file path="src/controllers/cloud.controller.ts">
+import type { Request, Response } from 'express';
+import { env } from '../config/env.js';
+import { getProvider } from '../providers/registry.js';
+import { signOAuthState, verifyOAuthState } from '../services/auth.service.js';
+import {
+  deleteCloudAccount,
+  listCloudAccounts,
+  saveCloudAccount,
+} from '../services/cloudAccount.service.js';
+import { z } from 'zod';
+
+const callbackQuerySchema = z.object({
+  code: z.string(),
+  state: z.string(),
+});
+
+// Step 1: The user clicks "Connect cloud" and is redirected to the provider's authorization page.
+export function connectHandler(req: Request, res: Response) {
+  const provider = getProvider(String(req.params['provider']));
+  const state = signOAuthState(req.user!.id, provider.id);
+  res.redirect(provider.getAuthUrl(state));
+}
+
+// Step 2: The provider redirects back with an authorization code.
+export async function callbackHandler(req: Request, res: Response) {
+  const dashboard = `${env.CLIENT_URL}/dashboard`;
+  try {
+    const provider = getProvider(String(req.params['provider']));
+    
+    const result = callbackQuerySchema.safeParse(req.query);
+    if (!result.success) {
+      res.redirect(`${dashboard}?error=connect_failed`);
+      return;
+    }
+    
+    const { code, state } = result.data;
+    
+    const { userId, provider: stateProvider } = verifyOAuthState(state);
+    if (stateProvider !== provider.id) {
+      res.redirect(`${dashboard}?error=connect_failed`);
+      return;
+    }
+    const info = await provider.exchangeCode(code);
+    await saveCloudAccount(userId, provider.id, info);
+    res.redirect(`${dashboard}?connected=${provider.id}`);
+  } catch (error) {
+    console.error('Cloud connect failed:', error);
+    res.redirect(`${dashboard}?error=connect_failed`);
+  }
+}
+
+export async function listAccountsHandler(req: Request, res: Response) {
+  res.json({ accounts: await listCloudAccounts(req.user!.id) });
+}
+
+export async function deleteAccountHandler(req: Request, res: Response) {
+  await deleteCloudAccount(String(req.params['id']), req.user!.id);
+  res.json({ success: true });
+}
+</file>
+
+<file path="src/controllers/file.controller.ts">
+import type { Request, Response } from 'express';
+
+function getCloudContext(req: Request, res: Response) {
+  if (!req.cloud) {
+    res.status(500).json({ error: 'Cloud account context is unavailable.' });
+    return null;
+  }
+
+  return req.cloud;
+}
+
+export async function deleteFileHandler(req: Request, res: Response) {
+  const cloud = getCloudContext(req, res);
+  if (!cloud) {
+    return;
+  }
+
+  const { provider, refreshToken } = cloud;
+  await provider.deleteFile(refreshToken, String(req.params['fileId']));
+  res.json({ success: true });
+}
+
+export async function streamFileHandler(req: Request, res: Response) {
+  const cloud = getCloudContext(req, res);
+  if (!cloud) {
+    return;
+  }
+
+  const { provider, refreshToken } = cloud;
+  const { status, headers, stream } = await provider.streamFile(
+    refreshToken,
+    String(req.params['fileId']),
+    req.headers.range,
+  );
+
+  res.status(status);
+  for (const name of ['content-type', 'content-length', 'content-range']) {
+    const value = headers[name];
+    if (value) {
+      res.setHeader(name, value);
+    }
+  }
+  res.setHeader('Accept-Ranges', 'bytes');
+
+  req.on('close', () => stream.destroy());
+  stream
+    .on('error', () => {
+      if (!res.headersSent) {
+        res.status(500).end();
+      } else {
+        res.end();
+      }
+    })
+    .pipe(res);
+}
+
+export async function thumbnailHandler(req: Request, res: Response) {
+  const cloud = getCloudContext(req, res);
+  if (!cloud) {
+    return;
+  }
+
+  const { provider, refreshToken } = cloud;
+  try {
+    const thumb = await provider.getThumbnail(refreshToken, String(req.params['fileId']));
+    if (thumb) {
+      res.setHeader('Content-Type', thumb.contentType);
+      res.setHeader('Cache-Control', 'private, max-age=3600');
+      res.send(thumb.buffer);
+      return;
+    }
+  } catch (error) {
+    console.warn('Thumbnail fetch failed:', error);
+  }
+  // 204 instead of 404: the browser logs no console error for it,
+  // and the <img> onError handler on the client shows a placeholder.
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.status(204).end();
+}
+</file>
+
+<file path="src/controllers/scan.controller.ts">
+import type { Request, Response } from 'express';
+import { prisma } from '../config/prisma.js';
+import { getCloudAccountForUser } from '../services/cloudAccount.service.js';
+import { createScan, finishScan, runMultiAccountScan } from '../services/scan.service.js';
+import { getScanControl, registerScan, unregisterScan } from '../services/scanControl.service.js';
+import { ScanAction, ScanEventType, ScanStatus } from '../types/scan.js';
+import {z} from 'zod';
+
+const scanErrorSchema = z.object({
+  name: z.string().optional(),
+  code: z.union([z.string(), z.number()]).optional(),
+  status: z.number().optional(),
+  response: z.object({
+    data: z.object({
+      error: z.string().optional(),
+    }).optional(),
+  }).optional(),
+});
+
+function getSafeScanError(error: unknown) {
+  if (!error || typeof error !== 'object') {
+    return { name: 'UnknownError' };
+  }
+
+  const result = scanErrorSchema.safeParse(error);
+  
+  const details = result.success ? result.data : {};
+
+  return {
+    name: details.name ?? 'UnknownError',
+    code: details.code,
+    status: details.status,
+    providerError: details.response?.data?.error,
+  };
+}
+
+function getScanFailureMessage(error: unknown, fallback: string) {
+  return getSafeScanError(error).providerError || fallback;
+}
+
+// Opens an SSE stream and returns a helper that sends one event.
+function openEventStream(res: Response) {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+  });
+  return (data: unknown) => res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+// SSE: scan a single account.
+export async function scanHandler(req: Request, res: Response) {
+  const userId = req.user!.id;
+  if (!req.cloud) {
+    res.status(500).json({ error: 'Cloud account context is unavailable.' });
+    return;
+  }
+
+  const account = await getCloudAccountForUser(req.cloud.accountId, userId);
+  if (!account) {
+    res.status(404).json({ error: 'Cloud account not found.' });
+    return;
+  }
+
+  const send = openEventStream(res);
+  const control = registerScan(userId);
+  // Stop the work if the browser disconnects (closed tab, reset, etc.).
+  res.on('close', () => control.cancel());
+  send({ type: ScanEventType.Started, scanId: control.id });
+
+  const scan = await createScan(userId, account.id);
+  try {
+    const result = await runMultiAccountScan(
+      [account],
+      (p) => send({ type: ScanEventType.Progress, ...p }),
+      control,
+    );
+    // A cancelled scan is stored as COMPLETED with its partial counts.
+    await finishScan(scan.id, ScanStatus.COMPLETED, result.totalScanned, result.duplicateGroups.length);
+    send({ type: result.cancelled ? ScanEventType.Cancelled : ScanEventType.Complete, ...result });
+  } catch (error) {
+    console.error('Scan failed:', getSafeScanError(error));
+    await finishScan(scan.id, ScanStatus.FAILED);
+    send({ type: ScanEventType.Error, message: getScanFailureMessage(error, 'Failed to scan drive') });
+  } finally {
+    unregisterScan(control.id);
+    res.end();
+  }
+}
+
+// SSE: scan every connected account of the user.
+export async function scanAllHandler(req: Request, res: Response) {
+  const userId = req.user!.id;
+  const send = openEventStream(res);
+  const control = registerScan(userId);
+  res.on('close', () => control.cancel());
+  send({ type: ScanEventType.Started, scanId: control.id });
+
+  try {
+    const accounts = await prisma.cloudAccount.findMany({ where: { userId } });
+    if (accounts.length === 0) {
+      send({ type: ScanEventType.Error, message: 'No connected accounts found' });
+      return;
+    }
+
+    const result = await runMultiAccountScan(
+      accounts,
+      (p) => send({ type: ScanEventType.Progress, ...p }),
+      control,
+    );
+    send({ type: result.cancelled ? ScanEventType.Cancelled : ScanEventType.Complete, ...result });
+  } catch (error) {
+    console.error('Scan all failed:', getSafeScanError(error));
+    send({ type: ScanEventType.Error, message: getScanFailureMessage(error, 'Failed to scan all drives') });
+  } finally {
+    unregisterScan(control.id);
+    res.end();
+  }
+}
+
+// POST /api/cloud/scans/:scanId/:action  (pause | resume | cancel)
+export function controlScanHandler(req: Request, res: Response) {
+  const control = getScanControl(String(req.params['scanId']), req.user!.id);
+  if (!control) {
+    res.status(404).json({ error: 'Scan not found or already finished.' });
+    return;
+  }
+
+  const action = String(req.params['action']);
+  if (action === ScanAction.Pause) {
+    control.pause();
+  } else if (action === ScanAction.Resume) {
+    control.resume();
+  } else if (action === ScanAction.Cancel) {
+    control.cancel();
+  } else {
+    res.status(400).json({ error: 'Unknown action.' });
+    return;
+  }
+  res.json({ success: true });
+}
+</file>
+
+<file path="src/middleware/auth.middleware.ts">
+import type { NextFunction, Request, Response } from 'express';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env.js';
+
+export function requireAuth(req: Request, res: Response, next: NextFunction) {
+  const token = req.cookies?.['session'];
+  if (!token) {
+    res.status(401).json({ error: 'Not authenticated.' });
+    return;
+  }
+  try {
+    const payload = jwt.verify(token, env.JWT_SECRET) as { id: string; email: string };
+    req.user = { id: payload.id, email: payload.email };
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired session.' });
+  }
+}
+</file>
+
+<file path="src/middleware/cloud.middleware.ts">
+import type { NextFunction, Request, Response } from 'express';
+import { getProvider } from '../providers/registry.js';
+import { getCloudAccountForUser } from '../services/cloudAccount.service.js';
+import { decrypt } from '../utils/crypto.js';
+import { AppError } from '../utils/errors.js';
+
+// Load the authenticated user's cloud account and attach it to req.cloud.
+export async function attachCloudAccount(req: Request, _res: Response, next: NextFunction) {
+  const account = await getCloudAccountForUser(String(req.params['accountId']), req.user!.id);
+  if (!account) {
+    throw new AppError(404, 'Cloud account not found.');
+  }
+  req.cloud = {
+    accountId: account.id,
+    provider: getProvider(account.provider),
+    refreshToken: decrypt(account.refreshTokenEnc),
+  };
+  next();
+}
+</file>
+
+<file path="src/middleware/error.middleware.ts">
+import type { NextFunction, Request, Response } from 'express';
+import { AppError } from '../utils/errors.js';
+
+export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+  if (err instanceof AppError) {
+    res.status(err.status).json({ error: err.message });
+    return;
+  }
+  console.error(err);
+  res.status(500).json({ error: 'Internal Server Error' });
+}
+</file>
+
+<file path="src/providers/google-drive/googleDrive.provider.ts">
+import type { Readable } from 'node:stream';
+import { google, type drive_v3 } from 'googleapis';
+import { env } from '../../config/env.js';
+import { AppError } from '../../utils/errors.js';
+import { withRetry } from '../../utils/retry.js';
+import type { CloudFile, CloudProvider } from '../types.js';
+
+const SCOPES = ['openid', 'email', 'https://www.googleapis.com/auth/drive'];
+
+const newOAuthClient = () =>
+  new google.auth.OAuth2(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, env.GOOGLE_REDIRECT_URI);
+
+// googleapis refreshes the access token automatically from the refresh token
+function authedDrive(refreshToken: string) {
+  const client = newOAuthClient();
+  client.setCredentials({ refresh_token: refreshToken });
+  return { client, drive: google.drive({ version: 'v3', auth: client }) };
+}
+
+const toCloudFile = (f: drive_v3.Schema$File, path: string): CloudFile => ({
+  id: f.id ?? '',
+  name: f.name ?? '',
+  mimeType: f.mimeType ?? '',
+  size: f.size ?? null,
+  nativeHashes: f.md5Checksum ? { md5: f.md5Checksum } : {},
+  webViewLink: f.webViewLink ?? null,
+  thumbnailLink: f.thumbnailLink ?? null,
+  path,
+});
+
+export const googleDriveProvider: CloudProvider = {
+  id: 'google-drive',
+
+  getAuthUrl(state) {
+    return newOAuthClient().generateAuthUrl({
+      access_type: 'offline',
+      prompt: 'consent',
+      scope: SCOPES,
+      state,
+    });
+  },
+
+  async exchangeCode(code) {
+    const client = newOAuthClient();
+    const { tokens } = await client.getToken(code);
+    if (!tokens.refresh_token || !tokens.id_token) {
+      throw new AppError(400, 'Google did not return the required tokens');
+    }
+    const ticket = await client.verifyIdToken({
+      idToken: tokens.id_token,
+      audience: env.GOOGLE_CLIENT_ID,
+    });
+    const payload = ticket.getPayload();
+    if (!payload?.sub || !payload.email) {
+      throw new AppError(400, 'Invalid Google identity');
+    }
+    return {
+      providerAccountId: payload.sub,
+      accountEmail: payload.email,
+      refreshToken: tokens.refresh_token,
+    };
+  },
+
+  
+async *listFiles(refreshToken) {
+  const { drive } = authedDrive(refreshToken);
+
+  const folders = new Map<
+    string,
+    { name: string; parents: string[] }
+  >();
+
+  let folderPageToken: string | undefined;
+
+  do {
+    const response = await withRetry(() =>
+      drive.files.list({
+        q: "'me' in owners and trashed = false and mimeType = 'application/vnd.google-apps.folder'",
+        fields: 'nextPageToken, files(id, name, parents)',
+        pageSize: 1000,
+        ...(folderPageToken ? { pageToken: folderPageToken } : {}),
+      }),
+    );
+
+    for (const folder of response.data.files ?? []) {
+      if (!folder.id) {
+        continue;
+      }
+
+      folders.set(folder.id, {
+        name: folder.name ?? '',
+        parents: folder.parents ?? [],
+      });
+    }
+
+    folderPageToken = response.data.nextPageToken ?? undefined;
+  } while (folderPageToken);
+
+  const buildPath = (file: drive_v3.Schema$File): string => {
+    const parts = [file.name ?? ''];
+    let parentId = file.parents?.[0];
+    const visited = new Set<string>();
+
+    while (parentId && !visited.has(parentId)) {
+      visited.add(parentId);
+
+      const parent = folders.get(parentId);
+      if (!parent) {
+        break;
+      }
+
+      if (parent.name) {
+        parts.unshift(parent.name);
+      }
+
+      parentId = parent.parents[0];
+    }
+
+    return `/${parts.filter(Boolean).join('/')}`;
+  };
+
+  let pageToken: string | undefined;
+
+  do {
+    const params: drive_v3.Params$Resource$Files$List = {
+      q: "'me' in owners and trashed = false and mimeType != 'application/vnd.google-apps.folder' and not mimeType contains 'application/vnd.google-apps'",
+      fields: 'nextPageToken, files(id, name, mimeType, size, md5Checksum, webViewLink, thumbnailLink, parents)',
+      pageSize: 250,
+      ...(pageToken ? { pageToken } : {}),
+    };
+
+    const response = await withRetry(() => drive.files.list(params));
+
+    const files = (response.data.files ?? []).map((file) =>
+      toCloudFile(file, buildPath(file)),
+    );
+
+    if (files.length > 0) {
+      yield files;
+    }
+
+    pageToken = response.data.nextPageToken ?? undefined;
+  } while (pageToken);
+},
+
+
+  async deleteFile(refreshToken, fileId) {
+    const { drive } = authedDrive(refreshToken);
+    // Move to trash (recoverable) instead of permanent delete
+    await drive.files.update({ fileId, requestBody: { trashed: true } });
+  },
+
+  async streamFile(refreshToken, fileId, range) {
+    const { drive } = authedDrive(refreshToken);
+    const response = await drive.files.get(
+      { fileId, alt: 'media' },
+      { responseType: 'stream', headers: range ? { Range: range } : {} },
+    );
+    return {
+      status: response.status,
+      headers: response.headers as Record<string, string>,
+      stream: response.data as unknown as Readable,
+    };
+  },
+
+  async getThumbnail(refreshToken, fileId) {
+    const { client, drive } = authedDrive(refreshToken);
+    const meta = await drive.files.get({ fileId, fields: 'thumbnailLink' });
+    const link = meta.data.thumbnailLink;
+    if (!link) {
+      return null;
+    }
+
+    const { token } = await client.getAccessToken();
+    if (!token) {
+      return null;
+    }
+
+    const response = await fetch(link, { headers: { Authorization: `Bearer ${token}` } });
+    if (!response.ok) {
+      return null;
+    }
+
+    return {
+      contentType: response.headers.get('content-type') ?? 'image/jpeg',
+      buffer: Buffer.from(await response.arrayBuffer()),
+    };
+  },
+};
+</file>
+
+<file path="src/providers/onedrive/oneDrive.provider.ts">
+import type { Readable } from 'node:stream';
+import { env } from '../../config/env.js';
+import { AppError } from '../../utils/errors.js';
+import { withRetry } from '../../utils/retry.js';
+import type { CloudFile, CloudProvider, ConnectedAccountInfo } from '../types.js';
+
+const SCOPES = ['offline_access', 'Files.ReadWrite', 'User.Read'];
+
+
+interface MicrosoftTokenResponse {
+  access_token: string;
+  refresh_token?: string;
+  expires_in: number;
+}
+
+interface GraphDriveItem {
+  id: string;
+  name: string;
+  size?: number;
+  webUrl?: string;
+  file?: {
+    mimeType?: string;
+    hashes?: {
+      quickXorHash?: string;
+      sha1Hash?: string;
+    };
+  };
+  thumbnails?: Array<{
+    large?: { url?: string };
+    medium?: { url?: string };
+  }>;
+    parentReference?: {
+    path?: string;
+  };
+}
+
+async function getAccessToken(refreshToken: string): Promise<string> {
+  const body = new URLSearchParams({
+    client_id: env.ONEDRIVE_CLIENT_ID,
+    client_secret: env.ONEDRIVE_CLIENT_SECRET,
+    refresh_token: refreshToken,
+    grant_type: 'refresh_token',
+    scope: SCOPES.join(' '),
+  });
+
+  const res = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: body.toString(),
+  });
+
+  if (!res.ok) {
+    throw new AppError(401, 'Failed to refresh Microsoft access token');
+  }
+
+  const data = (await res.json()) as MicrosoftTokenResponse;
+  return data.access_token;
+}
+
+
+const toCloudFile = (item: GraphDriveItem): CloudFile => {
+  const nativeHashes: Record<string, string> = {};
+
+  if (item.file?.hashes?.quickXorHash) {
+    nativeHashes.quickxor = item.file.hashes.quickXorHash;
+  }
+
+  if (item.file?.hashes?.sha1Hash) {
+    nativeHashes.sha1 = item.file.hashes.sha1Hash;
+  }
+
+  const parentPath = item.parentReference?.path
+    ?.replace(/^\/drive\/root:/, '')
+    .replace(/\/+$/, '') ?? '';
+
+  const path = `${parentPath}/${item.name}`.replace(/\/+/g, '/');
+
+  return {
+    id: item.id,
+    name: item.name,
+    mimeType: item.file?.mimeType ?? 'application/octet-stream',
+    size: item.size !== undefined ? String(item.size) : null,
+    nativeHashes,
+    webViewLink: item.webUrl ?? null,
+    thumbnailLink: item.thumbnails?.[0]?.large?.url ?? item.thumbnails?.[0]?.medium?.url ?? null,
+    path: path.startsWith('/') ? path : `/${path}`,
+  };
+};
+
+
+export const oneDriveProvider: CloudProvider = {
+  id: 'onedrive',
+
+  getAuthUrl(state: string): string {
+    const params = new URLSearchParams({
+      client_id: env.ONEDRIVE_CLIENT_ID,
+      response_type: 'code',
+      redirect_uri: env.ONEDRIVE_REDIRECT_URI,
+      response_mode: 'query',
+      scope: SCOPES.join(' '),
+      state,
+      prompt: 'select_account',
+    });
+
+    return `https://login.microsoftonline.com/common/oauth2/v2.0/authorize?${params.toString()}`;
+  },
+
+  async exchangeCode(code: string): Promise<ConnectedAccountInfo> {
+    const body = new URLSearchParams({
+      client_id: env.ONEDRIVE_CLIENT_ID,
+      client_secret: env.ONEDRIVE_CLIENT_SECRET,
+      code,
+      redirect_uri: env.ONEDRIVE_REDIRECT_URI,
+      grant_type: 'authorization_code',
+    });
+
+    const tokenRes = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+
+    if (!tokenRes.ok) {
+      throw new AppError(400, 'Microsoft token exchange failed');
+    }
+
+    const tokens = (await tokenRes.json()) as MicrosoftTokenResponse;
+    if (!tokens.refresh_token) {
+      throw new AppError(400, 'Microsoft did not return a refresh token');
+    }
+
+    const userRes = await fetch('https://graph.microsoft.com/v1.0/me', {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+    });
+
+    if (!userRes.ok) {
+      throw new AppError(400, 'Failed to fetch Microsoft profile info');
+    }
+
+    const userData = (await userRes.json()) as { id: string; userPrincipalName?: string; mail?: string };
+    const email = userData.mail || userData.userPrincipalName;
+    if (!email) {
+      throw new AppError(400, 'Could not determine Microsoft email');
+    }
+
+    return {
+      providerAccountId: userData.id,
+      accountEmail: email,
+      refreshToken: tokens.refresh_token,
+    };
+  },
+
+  async *listFiles(refreshToken: string) {
+    const accessToken = await getAccessToken(refreshToken);
+    let nextLink: string | null =
+      'https://graph.microsoft.com/v1.0/me/drive/root/delta?$select=id,name,size,webUrl,file,thumbnails,parentReference';
+
+    do {
+      const url = nextLink;
+      const res = await withRetry(async () => {
+        const r = await fetch(url, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (!r.ok) throw new Error(`OneDrive API returned ${r.status}`);
+        return r;
+      });
+
+      const data = (await res.json()) as {
+        value?: GraphDriveItem[];
+        '@odata.nextLink'?: string;
+      };
+
+      // Filter only files (items with a file facet and checksum, skipping folders or deleted items)
+      const files = (data.value ?? [])
+        .filter((item) => Boolean(item.file && item.file.hashes && !('@removed' in item)))
+        .map(toCloudFile);
+
+      if (files.length > 0) {
+        yield files;
+      }
+      nextLink = data['@odata.nextLink'] ?? null;
+    } while (nextLink);
+  },
+
+  async deleteFile(refreshToken: string, fileId: string): Promise<void> {
+    const accessToken = await getAccessToken(refreshToken);
+    const res = await fetch(`https://graph.microsoft.com/v1.0/me/drive/items/${fileId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!res.ok && res.status !== 404) {
+      throw new AppError(res.status, 'Failed to delete file from OneDrive');
+    }
+  },
+
+  async streamFile(refreshToken: string, fileId: string, range?: string) {
+    const accessToken = await getAccessToken(refreshToken);
+    const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+    if (range) {
+      headers['Range'] = range;
+    }
+
+    const res = await fetch(`https://graph.microsoft.com/v1.0/me/drive/items/${fileId}/content`, {
+      headers,
+    });
+
+    if (!res.ok && res.status !== 206) {
+      throw new AppError(res.status, 'Failed to stream OneDrive file');
+    }
+
+    const responseHeaders: Record<string, string> = {};
+    for (const h of ['content-type', 'content-length', 'content-range']) {
+      const v = res.headers.get(h);
+      if (v) {
+        responseHeaders[h] = v;
+      }
+    }
+
+    return {
+      status: res.status,
+      headers: responseHeaders,
+      stream: res.body as unknown as Readable,
+    };
+  },
+
+  async getThumbnail(refreshToken: string, fileId: string) {
+    const accessToken = await getAccessToken(refreshToken);
+    const res = await fetch(
+      `https://graph.microsoft.com/v1.0/me/drive/items/${fileId}/thumbnails/0/large/content`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      },
+    );
+
+    if (!res.ok) {
+      return null;
+    }
+
+    return {
+      contentType: res.headers.get('content-type') ?? 'image/jpeg',
+      buffer: Buffer.from(await res.arrayBuffer()),
+    };
+  },
+};
+</file>
+
+<file path="src/providers/registry.ts">
+import { AppError } from '../utils/errors.js';
+import { googleDriveProvider } from './google-drive/googleDrive.provider.js';
+import { oneDriveProvider } from './onedrive/oneDrive.provider.js';
+import type { CloudProvider } from './types.js';
+
+const providers: Record<string, CloudProvider> = {
+  [googleDriveProvider.id]: googleDriveProvider,
+  [oneDriveProvider.id]: oneDriveProvider,
+  // Add Dropbox, OneDrive, and other providers here, one entry per provider.
+};
+
+export function getProvider(id: string): CloudProvider {
+  const provider = providers[id];
+  if (!provider) throw new AppError(404, `Unknown provider: ${id}`);
+  return provider;
+}
+</file>
+
+<file path="src/providers/types.ts">
+import type { Readable } from 'node:stream';
+
+export interface CloudFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: string | null;
+  nativeHashes: Record<string, string>; 
+  webViewLink: string | null;
+  thumbnailLink: string | null;
+  path: string | null;
+  accountId?: string;
+  accountEmail?: string;
+  provider?: string;
+}
+
+export interface ConnectedAccountInfo {
+  providerAccountId: string;
+  accountEmail: string;
+  refreshToken: string;
+}
+
+/** Adapter contract implemented by each cloud storage provider. */
+export interface CloudProvider {
+  id: string;
+  getAuthUrl(state: string): string;
+  exchangeCode(code: string): Promise<ConnectedAccountInfo>;
+  // Yields paginated results so scans can report progress while listing large accounts.
+  listFiles(refreshToken: string): AsyncGenerator<CloudFile[]>;
+  deleteFile(refreshToken: string, fileId: string): Promise<void>;
+  // Streams file contents for fingerprinting or ranged media responses; avoid buffering large files.
+  streamFile(
+    refreshToken: string,
+    fileId: string,
+    range?: string,
+  ): Promise<{ status: number; headers: Record<string, string>; stream: Readable }>;
+  getThumbnail(
+    refreshToken: string,
+    fileId: string,
+  ): Promise<{ contentType: string; buffer: Buffer } | null>;
+}
+</file>
+
+<file path="src/routes/accounts/accounts.routes.ts">
+import { Router } from 'express';
+import {
+  deleteFileHandler,
+  streamFileHandler,
+  thumbnailHandler,
+} from '../../controllers/file.controller.js';
+import { scanHandler } from '../../controllers/scan.controller.js';
+
+const router = Router();
+
+router.get('/scan', scanHandler);
+router.delete('/files/:fileId', deleteFileHandler);
+router.get('/files/:fileId/stream', streamFileHandler);
+router.get('/files/:fileId/thumbnail', thumbnailHandler);
+
+export default router;
+</file>
+
+<file path="src/routes/accounts/index.ts">
+export { default } from './accounts.routes.js';
+</file>
+
+<file path="src/routes/auth/auth.routes.ts">
+import { Router } from 'express';
+import {
+  loginHandler,
+  logoutHandler,
+  meHandler,
+  registerHandler,
+} from '../../controllers/auth.controller.js';
+import { requireAuth } from '../../middleware/auth.middleware.js';
+
+const router = Router();
+
+router.post('/register', registerHandler);
+router.post('/login', loginHandler);
+router.post('/logout', logoutHandler);
+router.get('/me', requireAuth, meHandler);
+
+export default router;
+</file>
+
+<file path="src/routes/auth/index.ts">
+export { default } from './auth.routes.js';
+</file>
+
+<file path="src/routes/cloud/cloud.routes.ts">
+import { Router } from 'express';
+import { controlScanHandler, scanAllHandler } from '../../controllers/scan.controller.js';
+import {
+  callbackHandler,
+  connectHandler,
+  deleteAccountHandler,
+  listAccountsHandler,
+} from '../../controllers/cloud.controller.js';
+import { requireAuth } from '../../middleware/auth.middleware.js';
+
+const router = Router();
+
+router.get('/accounts', requireAuth, listAccountsHandler);
+router.delete('/accounts/:id', requireAuth, deleteAccountHandler);
+router.get('/:provider/connect', requireAuth, connectHandler);
+router.get('/:provider/callback', callbackHandler); // No requireAuth: the state identifies the user.
+router.get('/scan-all', requireAuth, scanAllHandler);
+router.post('/scans/:scanId/:action', requireAuth, controlScanHandler);
+export default router;
+</file>
+
+<file path="src/routes/cloud/index.ts">
+export { default } from './cloud.routes.js';
+</file>
+
+<file path="src/routes/index.ts">
+import { Router } from 'express';
+import { requireAuth } from '../middleware/auth.middleware.js';
+import { attachCloudAccount } from '../middleware/cloud.middleware.js';
+import accountsRoutes from './accounts/index.js';
+import authRoutes from './auth/index.js';
+import cloudRoutes from './cloud/index.js';
+
+const router = Router();
+
+router.use('/auth', authRoutes);
+router.use('/cloud', cloudRoutes);
+router.use('/accounts/:accountId', requireAuth, attachCloudAccount, accountsRoutes);
+
+export default router;
+</file>
+
+<file path="src/services/auth.service.ts">
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
+import { env } from '../config/env.js';
+import { AppError } from '../utils/errors.js';
+import { createUser, findUserByEmail } from './user.service.js';
+
+export interface PublicUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
+const toPublic = (u: { id: string; email: string; name: string }): PublicUser => ({
+  id: u.id,
+  email: u.email,
+  name: u.name,
+});
+
+export async function registerUser(name: string, email: string, password: string) {
+  if (await findUserByEmail(email)) {
+    throw new AppError(409, 'Email address is already in use.');
+  }
+  const passwordHash = await bcrypt.hash(password, 10);
+  return toPublic(await createUser({ name, email, passwordHash }));
+}
+
+export async function loginUser(email: string, password: string) {
+  const user = await findUserByEmail(email);
+  const valid = user ? await bcrypt.compare(password, user.passwordHash) : false;
+  if (!user || !valid) {
+    throw new AppError(401, 'Invalid credentials.');
+  }
+  return toPublic(user);
+}
+
+export const signSession = (user: PublicUser) =>
+  jwt.sign({ id: user.id, email: user.email }, env.JWT_SECRET, { expiresIn: '7d' });
+
+// Short-lived state for cloud connections (identifies the user and protects against CSRF).
+export const signOAuthState = (userId: string, provider: string) =>
+  jwt.sign({ userId, provider }, env.JWT_SECRET, { expiresIn: '10m' });
+
+export function verifyOAuthState(state: string): { userId: string; provider: string } {
+  try {
+    return jwt.verify(state, env.JWT_SECRET) as { userId: string; provider: string };
+  } catch {
+    throw new AppError(400, 'Invalid or expired OAuth state');
+  }
+}
+</file>
+
+<file path="src/services/cloudAccount.service.ts">
+import { prisma } from '../config/prisma.js';
+import { encrypt } from '../utils/crypto.js';
+import type { ConnectedAccountInfo } from '../providers/types.js';
+
+export function saveCloudAccount(userId: string, provider: string, info: ConnectedAccountInfo) {
+  const refreshTokenEnc = encrypt(info.refreshToken);
+  return prisma.cloudAccount.upsert({
+    where: {
+      userId_provider_providerAccountId: {
+        userId,
+        provider,
+        providerAccountId: info.providerAccountId,
+      },
+    },
+    update: { accountEmail: info.accountEmail, refreshTokenEnc },
+    create: {
+      userId,
+      provider,
+      providerAccountId: info.providerAccountId,
+      accountEmail: info.accountEmail,
+      refreshTokenEnc,
+    },
+  });
+}
+
+// Never return the token to the client.
+export const listCloudAccounts = (userId: string) =>
+  prisma.cloudAccount.findMany({
+    where: { userId },
+    select: { id: true, provider: true, accountEmail: true, createdAt: true },
+    orderBy: { createdAt: 'asc' },
+  });
+
+// Always verify that the account belongs to the user.
+export const getCloudAccountForUser = (id: string, userId: string) =>
+  prisma.cloudAccount.findFirst({ where: { id, userId } });
+
+export const deleteCloudAccount = (id: string, userId: string) =>
+  prisma.cloudAccount.deleteMany({ where: { id, userId } });
+</file>
+
+<file path="src/services/duplicate.service.ts">
+import type { CloudFile } from '../providers/types.js';
+import { DisjointSet } from '../utils/disjointSet.js';
+
+export type Sha256Calculator = (file: CloudFile) => Promise<string>;
+
+type FileKey = string;
+
+// Include the account ID because file IDs are only unique within a cloud account.
+function getFileKey(file: CloudFile): FileKey {
+  return `${file.accountId ?? ''}:${file.id}`;
+}
+
+
+function buildNativeConnections(files: CloudFile[], sets: DisjointSet): void {
+  const owners = new Map<string, FileKey>();
+
+  for (const file of files) {
+    const fileKey = getFileKey(file);
+
+    for (const [algorithm, hash] of Object.entries(file.nativeHashes)) {
+      if (!hash) {
+        continue;
+      }
+
+      const nativeKey = `${algorithm}:${hash}`;
+      const owner = owners.get(nativeKey);
+
+      if (owner) {
+        sets.union(owner, fileKey);
+      } else {
+        owners.set(nativeKey, fileKey);
+      }
+    }
+  }
+}
+
+function buildSizeBuckets(files: CloudFile[]): Map<string, CloudFile[]> {
+  const buckets = new Map<string, CloudFile[]>();
+
+  for (const file of files) {
+    if (file.size === null) {
+      continue;
+    }
+
+    const bucket = buckets.get(file.size);
+
+    if (bucket) {
+      bucket.push(file);
+    } else {
+      buckets.set(file.size, [file]);
+    }
+  }
+
+  return buckets;
+}
+
+function getCommonAlgorithms(files: CloudFile[]): Set<string> {
+  if (files.length === 0) {
+    return new Set();
+  }
+
+  let common = new Set(Object.keys(files[0]?.nativeHashes ?? {}));
+
+  for (const file of files.slice(1)) {
+    const algorithms = new Set(Object.keys(file.nativeHashes));
+    common = new Set([...common].filter((algorithm) => algorithms.has(algorithm)));
+
+    if (common.size === 0) {
+      break;
+    }
+  }
+
+  return common;
+}
+
+function buildGroups(files: CloudFile[], sets: DisjointSet): CloudFile[][] {
+  const groups = new Map<FileKey, CloudFile[]>();
+
+  for (const file of files) {
+    const root = sets.find(getFileKey(file));
+    const group = groups.get(root);
+
+    if (group) {
+      group.push(file);
+    } else {
+      groups.set(root, [file]);
+    }
+  }
+
+  return [...groups.values()].filter((group) => group.length > 1);
+}
+
+export function countNativeDuplicateGroups(files: CloudFile[]): number {
+  const sets = new DisjointSet(files.map(getFileKey));
+
+  buildNativeConnections(files, sets);
+
+  return buildGroups(files, sets).length;
+}
+
+/**
+ * Groups files connected by matching provider hashes, using streamed SHA-256
+ * only for same-size buckets that have no hash algorithm common to every file.
+ */
+export async function findDuplicateGroups(
+  files: CloudFile[],
+  calculateSha256: Sha256Calculator,
+): Promise<Array<{ type: 'exact'; files: CloudFile[] }>> {
+  const sets = new DisjointSet(files.map(getFileKey));
+
+  buildNativeConnections(files, sets);
+
+  const sizeBuckets = buildSizeBuckets(files);
+
+  for (const bucket of sizeBuckets.values()) {
+    if (bucket.length < 2) {
+      continue;
+    }
+
+    const commonAlgorithms = getCommonAlgorithms(bucket);
+
+    // Avoid downloading file contents when provider hashes can be compared.
+    if (commonAlgorithms.size > 0) {
+      continue;
+    }
+
+    const representatives = new Map<FileKey, CloudFile>();
+
+    for (const file of bucket) {
+      const root = sets.find(getFileKey(file));
+
+      if (!representatives.has(root)) {
+        representatives.set(root, file);
+      }
+    }
+
+    const shaOwners = new Map<string, FileKey>();
+
+    for (const file of representatives.values()) {
+      const sha256 = await calculateSha256(file);
+      const owner = shaOwners.get(sha256);
+      const fileKey = getFileKey(file);
+
+      if (owner) {
+        sets.union(owner, fileKey);
+      } else {
+        shaOwners.set(sha256, fileKey);
+      }
+    }
+  }
+
+  return buildGroups(files, sets)
+    .map((group) => ({
+      type: 'exact' as const,
+      files: [...group].sort(
+        (a, b) => parseInt(b.size ?? '0') - parseInt(a.size ?? '0'),
+      ),
+    }));
+}
+</file>
+
+<file path="src/services/fingerprint.service.ts">
+import { createHash } from 'node:crypto';
+import type { Readable } from 'node:stream';
+
+/** Consumes the stream and returns its SHA-256 digest as a lowercase hex string. */
+export async function calculateSha256(stream: Readable): Promise<string> {
+  const hash = createHash('sha256');
+
+  for await (const chunk of stream) {
+    hash.update(chunk);
+  }
+
+  return hash.digest('hex');
+}
+</file>
+
+<file path="src/services/scan.service.ts">
+import { prisma } from '../config/prisma.js';
+import { getProvider } from '../providers/registry.js';
+import type { CloudFile } from '../providers/types.js';
+import { decrypt } from '../utils/crypto.js';
+import { calculateSha256 } from './fingerprint.service.js';
+import {
+  countNativeDuplicateGroups,
+  findDuplicateGroups,
+} from './duplicate.service.js';
+import { ScanCancelledError, type ScanControl } from './scanControl.service.js';
+import { ScanStatus } from '../types/scan.js';
+import { isSafeFile } from '../utils/fileFilter.js';
+
+export interface ScanProgress {
+  scannedCount: number;
+  duplicatesCount: number;
+  currentProvider: string;
+  currentAccount: string;
+}
+
+export interface AccountScanTarget {
+  id: string;
+  provider: string;
+  accountEmail: string;
+  refreshTokenEnc: string;
+}
+
+export const createScan = (userId: string, cloudAccountId: string) =>
+  prisma.scan.create({ data: { userId, cloudAccountId } });
+
+export const finishScan = (
+  id: string,
+  status: ScanStatus,
+  totalScanned = 0,
+  duplicateGroups = 0,
+) =>
+  prisma.scan.update({
+    where: { id },
+    data: { status, totalScanned, duplicateGroups, finishedAt: new Date() },
+  });
+
+export async function runMultiAccountScan(
+  accounts: AccountScanTarget[],
+  onProgress: (progress: ScanProgress) => void,
+  control: ScanControl,
+) {
+  const allFiles: CloudFile[] = [];
+  let scannedCount = 0;
+  let cancelled = false;
+
+  try {
+    for (const acc of accounts) {
+      const provider = getProvider(acc.provider);
+      const refreshToken = decrypt(acc.refreshTokenEnc);
+
+      for await (const page of provider.listFiles(refreshToken)) {
+        await control.checkpoint();
+
+        const safeFiles = page.filter(isSafeFile);
+
+        const decorated = safeFiles.map((file) => ({
+          ...file,
+          accountId: acc.id,
+          accountEmail: acc.accountEmail,
+          provider: acc.provider,
+        }));
+
+        allFiles.push(...decorated);
+        scannedCount += decorated.length;
+
+        onProgress({
+          scannedCount,
+          duplicatesCount: 0,
+          currentProvider: acc.provider,
+          currentAccount: acc.accountEmail,
+        });
+      }
+    }
+  } catch (error) {
+    if (!(error instanceof ScanCancelledError)) {
+      throw error;
+    }
+    cancelled = true;
+  }
+
+  if (cancelled) {
+    const nativeDuplicateCount = countNativeDuplicateGroups(allFiles);
+
+    return {
+      totalScanned: scannedCount,
+      duplicateGroups: [],
+      cancelled: true,
+      nativeDuplicateGroups: nativeDuplicateCount,
+    };
+  }
+
+  const accountsById = new Map(accounts.map((account) => [account.id, account]));
+  const sha256Cache = new Map<string, string>();
+
+  const calculateFileSha256 = async (file: CloudFile): Promise<string> => {
+    const cacheKey = `${file.accountId ?? ''}:${file.id}`;
+    const cached = sha256Cache.get(cacheKey);
+
+    if (cached) {
+      return cached;
+    }
+
+    if (!file.accountId) {
+      throw new Error(`Missing account ID for file ${file.id}`);
+    }
+
+    const account = accountsById.get(file.accountId);
+
+    if (!account) {
+      throw new Error(`Cloud account not found for file ${file.id}`);
+    }
+
+    await control.checkpoint();
+
+    // Cache per account/file because IDs may collide across providers or accounts.
+    const provider = getProvider(account.provider);
+    const refreshToken = decrypt(account.refreshTokenEnc);
+    const { stream } = await provider.streamFile(refreshToken, file.id);
+
+    const sha256 = await calculateSha256(stream);
+
+    await control.checkpoint();
+
+    sha256Cache.set(cacheKey, sha256);
+
+    return sha256;
+  };
+
+  const duplicateGroups = await findDuplicateGroups(
+    allFiles,
+    calculateFileSha256,
+  );
+
+  onProgress({
+    scannedCount,
+    duplicatesCount: duplicateGroups.length,
+    currentProvider: '',
+    currentAccount: '',
+  });
+
+  return {
+    totalScanned: scannedCount,
+    duplicateGroups,
+    cancelled: false,
+  };
+}
+</file>
+
+<file path="src/services/scanControl.service.ts">
+import { randomUUID } from 'node:crypto';
+
+export class ScanCancelledError extends Error {
+  constructor() {
+    super('Scan cancelled');
+    this.name = 'ScanCancelledError';
+  }
+}
+
+// Holds the pause/cancel state of one running scan; callers must checkpoint between work units.
+export class ScanControl {
+  readonly id: string = randomUUID();
+  readonly userId: string;
+  private paused = false;
+  private cancelled = false;
+  private waiters: Array<() => void> = [];
+
+  constructor(userId: string) {
+    this.userId = userId;
+  }
+
+  pause() {
+    if (!this.cancelled) {
+      this.paused = true;
+    }
+  }
+
+  resume() {
+    this.paused = false;
+    this.flush();
+  }
+
+  cancel() {
+    this.cancelled = true;
+    this.paused = false;
+    this.flush();
+  }
+
+  // Blocks while paused and throws on cancellation, allowing long scans to stop cooperatively.
+  async checkpoint() {
+    while (this.paused && !this.cancelled) {
+      await new Promise<void>((resolve) => this.waiters.push(resolve));
+    }
+    if (this.cancelled) {
+      throw new ScanCancelledError();
+    }
+  }
+
+  private flush() {
+    const pending = this.waiters;
+    this.waiters = [];
+    pending.forEach((resolve) => resolve());
+  }
+}
+
+const activeScans = new Map<string, ScanControl>();
+
+export function registerScan(userId: string): ScanControl {
+  const control = new ScanControl(userId);
+  activeScans.set(control.id, control);
+  return control;
+}
+
+export function unregisterScan(id: string) {
+  activeScans.delete(id);
+}
+
+// Return a control handle only to the user who owns the scan.
+export function getScanControl(id: string, userId: string): ScanControl | undefined {
+  const control = activeScans.get(id);
+  return control && control.userId === userId ? control : undefined;
+}
+</file>
+
+<file path="src/services/user.service.ts">
+import { prisma } from '../config/prisma.js';
+
+export const findUserByEmail = (email: string) => prisma.user.findUnique({ where: { email } });
+
+export const findUserById = (id: string) => prisma.user.findUnique({ where: { id } });
+
+export const createUser = (data: { email: string; passwordHash: string; name: string }) =>
+  prisma.user.create({ data });
+</file>
+
+<file path="src/types/express.d.ts">
+import type { CloudProvider } from '../providers/types.js';
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: { id: string; email: string };
+      cloud?: { accountId: string; provider: CloudProvider; refreshToken: string };
+    }
+  }
+}
+
+export {};
+</file>
+
+<file path="src/types/scan.ts">
+export enum ScanStatus {
+  RUNNING = 'RUNNING',
+  COMPLETED = 'COMPLETED',
+  FAILED = 'FAILED',
+}
+
+export enum ScanAction {
+  Pause = 'pause',
+  Resume = 'resume',
+  Cancel = 'cancel',
+}
+
+export enum ScanEventType {
+  Started = 'started',
+  Progress = 'progress',
+  Complete = 'complete',
+  Cancelled = 'cancelled',
+  Error = 'error',
+}
+</file>
+
+<file path="src/utils/crypto.ts">
+import crypto from 'node:crypto';
+import { env } from '../config/env.js';
+
+const key = Buffer.from(env.TOKEN_ENC_KEY, 'hex'); // 32 bytes
+
+// The database stores each token as three base64 parts: IV, authentication tag, and ciphertext.
+export function encrypt(plain: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return [iv, tag, data].map((b) => b.toString('base64')).join('.');
+}
+
+export function decrypt(payload: string): string {
+  const [iv, tag, data] = payload.split('.').map((p) => Buffer.from(p, 'base64'));
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv!);
+  decipher.setAuthTag(tag!);
+  return Buffer.concat([decipher.update(data!), decipher.final()]).toString('utf8');
+}
+</file>
+
+<file path="src/utils/disjointSet.ts">
+type FileKey = string;
+
+export class DisjointSet {
+  private readonly parent = new Map<FileKey, FileKey>();
+  private readonly size = new Map<FileKey, number>();
+
+  constructor(keys: FileKey[]) {
+    for (const key of keys) {
+      this.parent.set(key, key);
+      this.size.set(key, 1);
+    }
+  }
+
+  find(key: FileKey): FileKey {
+    const parent = this.parent.get(key);
+
+    if (!parent) {
+      this.parent.set(key, key);
+      this.size.set(key, 1);
+      return key;
+    }
+
+    if (parent === key) {
+      return key;
+    }
+
+    const root = this.find(parent);
+    this.parent.set(key, root);
+    return root;
+  }
+
+  union(a: FileKey, b: FileKey): void {
+    const rootA = this.find(a);
+    const rootB = this.find(b);
+
+    if (rootA === rootB) {
+      return;
+    }
+
+    const sizeA = this.size.get(rootA) ?? 1;
+    const sizeB = this.size.get(rootB) ?? 1;
+
+    if (sizeA < sizeB) {
+      this.parent.set(rootA, rootB);
+      this.size.set(rootB, sizeA + sizeB);
+    } else {
+      this.parent.set(rootB, rootA);
+      this.size.set(rootA, sizeA + sizeB);
+    }
+  }
+}
+</file>
+
+<file path="src/utils/errors.ts">
+export class AppError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+</file>
+
+<file path="src/utils/fileFilter.ts">
+import type { CloudFile } from '../providers/types.js';
+
+const DANGEROUS_EXTENSIONS = new Set([
+  // Windows & OS System Files
+  '.exe', '.dll', '.sys', '.ini', '.dat', '.config', '.com', '.drv', '.ocx', '.cpl', '.scr',
+  // Scripts and Executables
+  '.bat', '.sh', '.cmd', '.ps1', '.vbs', '.wsf', '.reg', '.pol', '.msi', '.app', '.dmg',
+  // Build, Compile and Dev environments
+  '.lock', '.pdb', '.classpath', '.project', '.env', '.local', '.class', '.o', '.obj', '.bin',
+  '.cs', '.cpp', '.h', '.hpp', '.java', '.ts', '.pyc', '.pyo',
+  // Keys, Certificates and Security
+  '.pem', '.key', '.cer', '.crt', '.pfx', '.der', '.p12',
+  // Databases and Logs
+  '.db', '.sqlite', '.sqlite3', '.db-journal', '.msb', '.sdb', '.log', '.bak',
+  // Caches, Temp and Virtual Machines
+  '.tmp', '.temp', '.cache', '.swp', '.asar', '.pak', '.so', '.dylib', '.ko',
+  '.vmx', '.vmdk', '.ova', '.ovf', '.qcow2', '.vhd', '.vhdx', '.wim', '.esd', '.cab'
+]);
+
+const DANGEROUS_EXACT_NAMES = new Set([
+  // Hidden OS Files
+  '.ds_store', 'thumbs.db', 'desktop.ini', 'ntuser.dat', 'bootmgr', 
+  'pagefile.sys', 'swapfile.sys', 'hiberfil.sys',
+  // Config and Package Managers
+  'package.json', 'package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 
+  'composer.json', 'composer.lock', 'dockerfile', 'makefile', 'cmakelists.txt',
+  'web.config', 'app.config', '.htaccess'
+]);
+
+const DANGEROUS_PATH_SEGMENTS = new Set([
+  // Node & Web Dev
+  'node_modules', '.next', '.nuxt', 'coverage', 'vendor',
+  // Version Control & IDEs
+  '.git', '.svn', '.hg', '.idea', '.vscode', '__pycache__', 'venv', 'env', '.env',
+  // Build and Output dirs
+  'bin', 'obj', 'build', 'dist', 'out', 'target',
+  // Windows System Dirs
+  'appdata', 'program files', 'program files (x86)', 'windows', 'system32', 
+  'syswow64', 'users', 'programdata', 'perflogs', 'boot', 'recovery',
+  // Unix/Mac System Dirs
+  'library', 'system', 'usr', 'var', 'etc', 'sbin', 'opt', 'dev', 'proc', 'sys', 'run', 'tmp'
+]);
+
+export function isSafeFile(file: CloudFile): boolean {
+  if (file.size === '0' ) {
+    return false;
+  }
+
+  const fileNameLower = file.name.toLowerCase();
+
+  if (DANGEROUS_EXACT_NAMES.has(fileNameLower)) {
+    return false;
+  }
+
+  const lastDotIndex = fileNameLower.lastIndexOf('.');
+  if (lastDotIndex !== -1) {
+    const extension = fileNameLower.substring(lastDotIndex);
+    if (DANGEROUS_EXTENSIONS.has(extension)) {
+      return false;
+    }
+  }
+
+  if (file.path) {
+    const pathSegments = file.path.toLowerCase().split(/[/\\]/);
+    for (const segment of pathSegments) {
+      if (DANGEROUS_PATH_SEGMENTS.has(segment)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+</file>
+
+<file path="src/utils/retry.ts">
+import { z } from 'zod';
+
+const retryErrorSchema = z.object({
+  code: z.number().optional(),
+});
+
+// Retries on rate limit (429) and server errors (5xx) with exponential backoff
+export async function withRetry<T>(fn: () => Promise<T>, maxRetries = 3): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (err: unknown) {
+      // חילוץ בטוח באמצעות Zod במקום המילה 'as'
+      const parsed = retryErrorSchema.safeParse(err);
+      const code = parsed.success ? parsed.data.code : undefined;
+      
+      const retryable = code === 429 || (code && code >= 500);
+      
+      if (!retryable || attempt >= maxRetries) {
+        throw err;
+      }
+      
+      const delay = 2 ** (attempt + 1) * 1000 + Math.floor(Math.random() * 1000);
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+</file>
+
+<file path="src/app.ts">
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import { env } from './config/env.js';
+import { errorHandler } from './middleware/error.middleware.js';
+import apiRoutes from './routes/index.js';
+
+const app = express();
+
+const allowedOrigins = [
+  env.CLIENT_URL,
+  /^https:\/\/drive-duplicate-scanner.*\.vercel\.app$/ 
+];
+
+function isAllowedOrigin(origin: string) {
+  return allowedOrigins.some((allowedOrigin) => {
+    if (typeof allowedOrigin === 'string') {
+      return allowedOrigin === origin;
+    }
+
+    return allowedOrigin.test(origin);
+  });
+}
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || isAllowedOrigin(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error('Not allowed by CORS'));
+    }
+  },
+  credentials: true
+}));
+app.use(express.json());
+app.use(cookieParser());
+
+app.get('/', (_req, res) => {
+  res.json({ message: 'Drive Duplicate Scanner API', status: 'Healthy' });
+});
+
+app.use('/api', apiRoutes);
+app.use(errorHandler);
+
+export default app;
+</file>
+
+<file path="src/server.ts">
+import app from './app.js';
+import { env } from './config/env.js';
+import { prisma } from './config/prisma.js';
+
+app.listen(env.PORT, async () => {
+  console.log(`Server is running on http://localhost:${env.PORT}`);
+  try {
+    await prisma.$queryRaw`SELECT NOW()`;
+    console.log('✅ Connected to PostgreSQL (Neon) via Prisma');
+  } catch (error) {
+    console.error('❌ Failed to connect to PostgreSQL:', error);
+  }
+});
+</file>
+
+<file path=".env.example">
+DATABASE_URL=
+JWT_SECRET=
+TOKEN_ENC_KEY=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:3000/api/cloud/google-drive/callback
+CLIENT_URL=http://localhost:5173
+</file>
+
+<file path="package.json">
+{
+  "name": "drive-duplicate-scanner-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/src/server.js",
+    "dev": "tsx watch src/server.ts",
+    "generate": "prisma generate",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.0",
+    "@prisma/client": "^7.10.0",
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.4",
+    "express": "^5.2.1",
+    "googleapis": "^182.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "pg": "^8.23.1",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^26.6.4",
+    "prisma": "^7.10.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
+</file>
+
+<file path="prisma.config.ts">
+import "dotenv/config";
+import { defineConfig, env } from "prisma/config";
+
+export default defineConfig({
+  schema: "prisma/schema.prisma",
+
+  migrations: {
+    path: "prisma/migrations",
+  },
+
+  datasource: {
+    url: env("DATABASE_URL"),
+  },
+});
+</file>
+
+<file path="tokens.json">
+{"access_token":"ya29.a0AX07CmvuRgeQSpqJQuwQjuxlNCnBthulFeRL2L1PADy4lOKoRzKz4yeZRcCI1L_k_y4Sq7z17u2Aqhavi0zaMHjVYloFmOsQ7-w-98IIbBRFU0B7ZAs0znGcLIAc3BQHQwQrFBXny-aD5B5eJLXLFSUNvy51BCYSY58qLmGXmEu8EQel6puwODdnQzlWREsd4Iso1CMaCgYKAfwSARMSFQHGX2Mi6iOz2cHEwQpGS6UqW_O_pw0206","refresh_token":"1//03Xns4kAy4AUNCgYIARAAGAMSNwF-L9IrB1V1gZdGmOYjUJI7LHwXwNRQfPyRA5rjVppCDt1C_X-xbb-4ne0T_e1ugX6cTmUQsp4","scope":"https://www.googleapis.com/auth/drive","token_type":"Bearer","refresh_token_expires_in":604799,"expiry_date":1790765515961}
+</file>
+
+<file path="tsconfig.json">
+{
+  // Visit https://aka.ms/tsconfig to read more about this file
+  "compilerOptions": {
+    // File Layout
+    // "rootDir": "./src",
+    "outDir": "./dist",
+
+    // Environment Settings
+    // See also https://aka.ms/tsconfig/module
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "target": "esnext",
+    "types": ["node"],
+    // For nodejs:
+    // "lib": ["esnext"],
+    // "types": ["node"],
+    // and npm install -D @types/node
+
+    // Other Outputs
+    "sourceMap": true,
+    "declaration": true,
+    "declarationMap": true,
+
+    // Stricter Typechecking Options
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+
+    // Style Options
+    // "noImplicitReturns": true,
+    // "noImplicitOverride": true,
+    // "noUnusedLocals": true,
+    // "noUnusedParameters": true,
+    // "noFallthroughCasesInSwitch": true,
+    // "noPropertyAccessFromIndexSignature": true,
+
+    // Recommended Options
+    "strict": true,
+    "jsx": "react-jsx",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noUncheckedSideEffectImports": true,
+    "moduleDetection": "force",
+    "skipLibCheck": true,
+  }
+}
+</file>
+
+</files>
