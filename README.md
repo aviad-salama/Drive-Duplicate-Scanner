@@ -26,6 +26,7 @@ You can access the live deployed version here:
 * Tailwind CSS
 * TanStack Query (React Query)
 * React Router
+* * shadcn/ui & Radix UI
 
 **Backend:**
 * Node.js + Express
