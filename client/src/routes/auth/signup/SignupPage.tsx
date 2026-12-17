@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../hooks/useAuth';
 import type { SignupFormData } from '../../../types/auth';
 import { Title, Text } from '../../../components/ui/Typography';
-import { Button } from '../../../components/ui/button';
+import { Button } from '../../../components/ui/Button';
 import { Alert } from '../../../components/ui/Alert';
 import { Input } from '../../../components/ui/input';
 import { he } from '../../../languages/he';
