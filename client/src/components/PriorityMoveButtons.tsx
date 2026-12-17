@@ -1,5 +1,5 @@
 import { he } from '../languages/he';
-import { Button } from './ui/button';
+import { Button } from './ui/Button';
 
 interface Props {
   index: number;

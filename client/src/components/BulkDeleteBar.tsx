@@ -1,7 +1,7 @@
 import { TrashIcon } from './icons';
 import { Title, Text } from './ui/Typography';
 import { Card } from './ui/Card';
-import { Button } from './ui/button';
+import { Button } from './ui/Button';
 import { he } from '../languages/he';
 
 interface Props {
