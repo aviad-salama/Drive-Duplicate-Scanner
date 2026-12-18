@@ -5,7 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "generate": "prisma generate",
+    "build": "tsc",
+    "migrate:deploy": "prisma migrate deploy",
+    "start": "node dist/server.js"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.0",
