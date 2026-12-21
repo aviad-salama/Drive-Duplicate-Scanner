@@ -1,5 +1,5 @@
 # Drive Duplicate Scanner 
-
+[![CI](https://github.com/aviad-salama/Drive-Duplicate-Scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/aviad-salama/Drive-Duplicate-Scanner/actions/workflows/ci.yml)
 A full-stack web application designed to help users free up cloud storage space by safely identifying and deleting duplicate files across multiple cloud providers (Google Drive & OneDrive).
 
 ### 🌐 Live Demo
@@ -64,3 +64,21 @@ When you log in with Google, you may see a red warning screen stating **"Google 
 1. Navigate to the `client` directory: `cd client`
 2. Install dependencies: `npm install`
 3. Start the development server: `npm run dev`
+
+## 🧪 Testing & CI
+
+This repository uses a 4-layer automated testing setup validated on every push and pull request via **GitHub Actions** (`.github/workflows/ci.yml`):
+
+* **Backend Unit Tests (`Vitest` + `v8` coverage):** Core logic including `fileFilter`, `crypto` (AES-256-GCM tamper detection), `retry` (exponential backoff with fake timers), `duplicate.service`, `disjointSet`, `errors`, `fingerprint.service`, `scanControl.service`, and `error.middleware`.
+* **Backend API Integration Tests (`Vitest` + `Supertest`):** Auth validation (Zod `400`, JWT `401`), SSE scan flows, file deletion, and multi-tenant isolation (`404`).
+* **Frontend Tests (`Vitest` + `React Testing Library` + `MSW v2`):** Hooks (`usePriorityManager`, `useDuplicateGroups` optimistic update & rollback) and components (`FileCard`, `LoginPage` loading & server error states).
+* **End-to-End Tests (`Playwright`):** Full browser login-to-dashboard flow with intercepted API routes.
+
+### Running Checks
+
+```bash
+npm run lint
+npm run build
+npm test
+npm --prefix server run test:coverage
+npm run test:e2e

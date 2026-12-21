@@ -21,3 +21,7 @@ repomix-output*.xml
 
 # Test coverage
 coverage/
+
+# Playwright (test runner) artifacts
+playwright-report/
+test-results/
