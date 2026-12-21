@@ -79,13 +79,4 @@ export default [
       ],
     },
   },
-  {
-    files: ['src/**/*.test.ts', 'src/**/*.spec.ts'],
-    rules: {
-      'import/no-extraneous-dependencies': [
-        'error',
-        { devDependencies: true },
-      ],
-    },
-  },
 ];
