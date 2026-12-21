@@ -12,7 +12,15 @@ const compat = new FlatCompat({
 
 export default [
   {
-    ignores: ['dist/**', 'generated/**', 'prisma/**', 'eslint.config.js', 'prisma.config.ts'],
+    ignores: [
+      'dist/**',
+      'generated/**',
+      'prisma/**',
+      'coverage/**',
+      'eslint.config.js',
+      'prisma.config.ts',
+      'vitest.config.ts',
+    ],
   },
   ...compat.config({
     extends: [
@@ -36,8 +44,9 @@ export default [
       'no-restricted-exports': 'off',
       'max-classes-per-file': 'off',
       'no-promise-executor-return': 'off',
-      'curly': ['error', 'all'],
+      curly: ['error', 'all'],
       'linebreak-style': 'off',
+      'eol-last': 'off',
       'no-plusplus': 'off',
       'no-restricted-syntax': 'off',
       'no-await-in-loop': 'off',
@@ -56,6 +65,18 @@ export default [
     files: ['src/config/prisma.ts'],
     rules: {
       'import/no-relative-packages': 'off',
+    },
+  },
+  {
+    files: ['src/**/*.test.ts'],
+    rules: {
+      'import/no-extraneous-dependencies': [
+        'error',
+        {
+          devDependencies: true,
+          packageDir: __dirname,
+        },
+      ],
     },
   },
 ];

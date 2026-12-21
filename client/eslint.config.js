@@ -13,18 +13,18 @@ const compat = new FlatCompat({
 
 export default [
   { ignores: ['dist', 'eslint.config.js', 'vite.config.js'] },
-  
+
   ...compat.config({
     extends: [
       'airbnb',
       'airbnb-typescript',
-      'airbnb/hooks'
+      'airbnb/hooks',
     ],
     parserOptions: {
       project: './tsconfig.json',
       tsconfigRootDir: __dirname,
       warnOnUnsupportedTypeScriptVersion: false,
-    }
+    },
   }),
 
   {
@@ -41,10 +41,9 @@ export default [
       'import/prefer-default-export': 'off',
       'import/extensions': 'off',
       'react-refresh/only-export-components': 'off',
-      
-      'curly': ['error', 'all'],
-      
+      curly: ['error', 'all'],
       'linebreak-style': 'off',
+      'eol-last': 'off',
       'react/jsx-props-no-spreading': 'off',
       'react/jsx-one-expression-per-line': 'off',
       'no-restricted-exports': 'off',
@@ -54,7 +53,19 @@ export default [
       'no-restricted-syntax': 'off',
       'no-await-in-loop': 'off',
       'max-len': 'off',
-      'consistent-return': 'off'
+      'consistent-return': 'off',
+    },
+  },
+  {
+    files: ['src/**/*.test.{ts,tsx}', 'src/test/**/*.{ts,tsx}'],
+    rules: {
+      'import/no-extraneous-dependencies': [
+        'error',
+        {
+          devDependencies: true,
+          packageDir: __dirname,
+        },
+      ],
     },
   },
 ];

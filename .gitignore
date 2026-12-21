@@ -18,3 +18,10 @@ server/generated/prisma/
 # Repomix
 repomix-output*.xml
 **/*.tsbuildinfo
+
+# Test coverage
+coverage/
+
+# Playwright (test runner) artifacts
+playwright-report/
+test-results/

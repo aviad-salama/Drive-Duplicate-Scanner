@@ -1,16 +1,31 @@
 {
   "name": "drive-duplicate-scanner",
   "private": true,
-  "scripts": {
-    "dev": "concurrently --names server,client --prefix-colors green,cyan \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
-    "lint": "concurrently --names server,client --prefix-colors green,cyan \"npm --prefix server run lint\" \"npm --prefix client run lint\"",
-    "lint:fix:server": "npm --prefix server run lint -- --fix",
-    "lint:fix:client": "npm --prefix client run lint -- --fix",
-    "lint:fix": "concurrently --names server,client --prefix-colors green,cyan \"npm run lint:fix:server\" \"npm run lint:fix:client\"",
-    "build": "npm --prefix client run build && npm --prefix server run build",
-    "repomix": "npx repomix@latest"
-  },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
     "concurrently": "^9.2.1"
+  },
+  "scripts": {
+    "start": "concurrently -n \"SERVER,CLIENT\" -c \"green,cyan\" \"npm run start:server\" \"npm run start:client\"",
+    "start:server": "cd server && npx tsx watch src/server.ts",
+    "start:client": "cd client && npx vite",
+    "lint": "npm run lint:server && npm run lint:client",
+    "lint:server": "cd server && npx eslint .",
+    "lint:client": "cd client && npx eslint .",
+    "lint:fix": "npm run lint:fix:server && npm run lint:fix:client",
+    "lint:fix:server": "cd server && npx eslint . --fix",
+    "lint:fix:client": "cd client && npx eslint . --fix",
+    "build": "npm run build:server && npm run build:client",
+    "build:server": "cd server && npx tsc",
+    "build:client": "cd client && npx vite build",
+    "test:quick": "npm run test:server",
+    "test:server": "cd server && npx vitest run",
+    "test:server:watch": "cd server && npx vitest",
+    "test:client": "cd client && npx vitest run",
+    "test:client:watch": "cd client && npx vitest",
+    "test": "npm run test:server && npm run test:client",
+    "test:e2e": "npx playwright test",
+    "repomix": "npx repomix@latest"
   }
 }
